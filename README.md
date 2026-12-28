@@ -10,23 +10,26 @@ connect to or test any other system.
 ## Run it
 ```bash
 python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
+.venv\Scripts\activate         # macOS/Linux: source .venv/bin/activate
 python passguard.py
 ```
 
-## How it scores (out of 7)
-- Length: 8+ = 1, 12+ = 2, 16+ = 3
-- One point each for lowercase, uppercase, digit and symbol
-- Minus 1 for repeats or sequences (`aaa`, `123`, `abc`)
+## Run the tests in .venv before running the programe  
+```bash
+pip install pytest
+pytest -v
+```
 
-**Weak:** common password, under 8 characters, or fewer than 5 different characters.
-**Strong:** 12+ characters and a score of 5 or more.
-**Medium:** everything else.
+## How it works
+- **Score (out of 7):** length (up to 3) plus lowercase, uppercase, digit and symbol.
+- **Patterns:** common words, years, sequences and repeats each cost 1 point.
+  One pattern caps the rating at Medium; two or more make it Weak.
+- **Entropy:** `length * log2(pool_size)`. It assumes random characters, so it
+  overestimates the strength of predictable passwords.
 
 ## Privacy
 The password is read with `getpass`, and is never printed or saved.
 
 ## Limitations
-This is a learning tool. A high score does not guarantee safety: the common list
-is very small and only simple patterns are detected. Current guidance from OWASP
-and NIST favours length and blocking known-bad passwords over character-type rules.
+This is a learning tool. The word list is very small, and a high score does not
+guarantee safety.

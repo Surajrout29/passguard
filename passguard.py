@@ -1,10 +1,14 @@
-"PassGuard: score a password and explain how to make it stronger."
+"""PassGuard: score a password and explain how to make it stronger."""
 import getpass
+import math
+import re
 import sys
 import warnings
 from pathlib import Path
 
-COMMON_FILE = Path(__file__).with_name("common_passwords.txt")
+COMMON_FILE = Path(__file__).with_name("common.txt")
+KEYBOARD_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890")
+GUESSES_PER_SECOND = 10_000_000_000  # assumed fast offline attack
 
 
 def check_length(pw):
@@ -34,24 +38,67 @@ def has_symbol(pw):
     return any(not c.isalnum() for c in pw)
 
 
-def has_pattern(pw):
-    """True for runs like 'aaa', '123' or 'abc'."""
+def estimate_entropy(pw):
+    """Estimate bits of entropy: length * log2(pool size)."""
+    if not pw:
+        return 0.0
+    pool = 0
+    for check, size in ((has_lowercase, 26), (has_uppercase, 26),
+                        (has_digit, 10), (has_symbol, 33)):
+        if check(pw):
+            pool += size
+    return len(pw) * math.log2(max(pool, 26))
+
+
+def has_repeat(pw):
+    """True for three identical characters in a row."""
+    return re.search(r"(.)\1\1", pw.lower()) is not None
+
+
+def has_sequence(pw):
+    """True for runs like 'abc' or '123', or keyboard runs like 'qwer'."""
     text = pw.lower()
     for i in range(len(text) - 2):
         a, b, c = text[i:i + 3]
-        if a == b == c:
-            return True
         if (a + b + c).isalnum() and ord(b) - ord(a) == 1 and ord(c) - ord(b) == 1:
+            return True
+    for i in range(len(text) - 3):
+        chunk = text[i:i + 4]
+        if any(chunk in row or chunk in row[::-1] for row in KEYBOARD_ROWS):
             return True
     return False
 
 
+def has_year(pw):
+    """True if the password contains a year from 1900 to 2099."""
+    return re.search(r"(19|20)\d\d", pw) is not None
+
+
+def has_common_word(pw, common):
+    text = pw.lower()
+    return any(len(word) >= 4 and word in text for word in common)
+
+
+def find_patterns(pw, common):
+    """Return one tip for each predictable pattern found."""
+    found = []
+    if has_common_word(pw, common):
+        found.append("Avoid common words such as 'password' or 'welcome'.")
+    if has_year(pw):
+        found.append("Avoid years such as 2004.")
+    if has_sequence(pw):
+        found.append("Avoid sequences such as 'abc', '123' or 'qwerty'.")
+    if has_repeat(pw):
+        found.append("Avoid repeated characters such as 'aaa'.")
+    return found
+
+
 def load_common(path=COMMON_FILE):
-    """Read the common-password list, one password per line."""
+    """Read the common-password list, one entry per line."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
-        print("Warning: common password list not found.", file=sys.stderr)
+        print("Warning: common.txt not found.", file=sys.stderr)
         return set()
     return {line.strip().lower() for line in lines if line.strip()}
 
@@ -75,15 +122,18 @@ def evaluate(pw, common):
         else:
             tips.append(tip)
 
-    if has_pattern(pw):
-        score = max(score - 1, 0)
-        tips.append("Avoid repeats and sequences such as 'aaa', '123' or 'abc'.")
+    patterns = find_patterns(pw, common)
+    score = max(score - len(patterns), 0)
+    tips += patterns
 
-    if len(pw) < 8 or len(set(pw)) < 5:
+    few_unique = len(set(pw)) < 5
+    if few_unique:
+        tips.append("Use a wider mix of different characters.")
+
+    # One pattern caps the rating at Medium; two or more make it Weak.
+    if len(pw) < 8 or few_unique or len(patterns) >= 2:
         rating = "Weak"
-        if len(set(pw)) < 5:
-            tips.append("Use a wider mix of different characters.")
-    elif len(pw) >= 12 and score >= 5:
+    elif len(pw) >= 12 and score >= 5 and not patterns:
         rating = "Strong"
     else:
         rating = "Medium"
@@ -93,6 +143,20 @@ def evaluate(pw, common):
         tips.insert(0, "This is a very common password. Choose a completely different one.")
 
     return score, rating, tips
+
+
+def crack_time(bits, rate=GUESSES_PER_SECOND):
+    """Plain-English average brute-force time."""
+    seconds = 2 ** min(bits - 1, 1000) / rate
+    if seconds < 1:
+        return "less than a second"
+    if seconds >= 31_536_000 * 1_000_000:
+        return "more than a million years"
+    for name, size in (("year", 31_536_000), ("day", 86_400), ("hour", 3_600),
+                       ("minute", 60), ("second", 1)):
+        if seconds >= size:
+            amount = int(seconds // size)
+            return f"about {amount:,} {name}{'' if amount == 1 else 's'}"
 
 
 def read_password():
@@ -112,14 +176,22 @@ def main():
     if not pw:
         sys.exit("No password entered.")
 
-    score, rating, tips = evaluate(pw, load_common())
+    common = load_common()
+    score, rating, tips = evaluate(pw, common)
+    bits = estimate_entropy(pw)
+
     print(f"\nScore: {score}/7  ->  {rating}")
+    print(f"Estimated entropy: {bits:.1f} bits")
+    if pw.lower() in common or find_patterns(pw, common):
+        print("Guess time: much faster than entropy suggests (predictable pattern)")
+    else:
+        print(f"Brute-force time at 10 billion guesses/sec: {crack_time(bits)}")
     if tips:
         print("How to improve:")
         for tip in tips:
             print(f"  - {tip}")
     else:
-        print("No missing rules. Don't reuse it on other sites.")
+        print("No problems found. Don't reuse it on other sites.")
 
 
 if __name__ == "__main__":
