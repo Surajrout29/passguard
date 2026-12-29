@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PassGuard</title>
+<style>
+  :root { color-scheme:dark; --bg:#020a10; --line:#0f4a55; --ink:#c9fbff; --cyan:#19e6ff; --ok:#39ff88; --warn:#ffcc33; --bad:#ff2e63; --tone:var(--cyan); }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:1.5rem 1rem; background:var(--bg); color:var(--ink); font:1rem/1.5 "Cascadia Code",Consolas,Menlo,monospace; }
+  body[data-rating=Weak] { --tone:var(--bad); }
+  body[data-rating=Medium] { --tone:var(--warn); }
+  body[data-rating=Strong] { --tone:var(--ok); }
+  #rain { position:fixed; inset:0; z-index:-1; opacity:.22; }
+  body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:2; background:repeating-linear-gradient(#0000 0 3px,#0004 3px 4px); }
+  body.alarm::after { content:""; position:fixed; inset:0; pointer-events:none; box-shadow:inset 0 0 140px var(--bad); animation:pulse .5s infinite alternate; }
+  main { max-width:58rem; margin:auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(19rem,1fr)); gap:1.5rem; align-items:start; }
+  header, .forge, #log { grid-column:1/-1; }
+  header { text-align:center; }
+  main > div { background:#04141ce6; border:1px solid var(--line); padding:1rem; clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px); }
+  h1 { font-size:clamp(2.4rem,10vw,5rem); margin:0; color:var(--ink); text-shadow:3px 0 var(--bad),-3px 0 var(--cyan); animation:glitch 4s infinite steps(1); }
+  h2 { color:var(--cyan); }
+  .vault { position:relative; width:310px; height:310px; max-width:100%; margin:auto; border-radius:50%; border:2px dashed var(--tone); box-shadow:0 0 40px var(--tone),inset 0 0 40px #19e6ff33; }
+  .door,.wheel,.bolt { position:absolute; left:50%; top:50%; }
+  .door { width:230px; height:230px; margin:-115px; border-radius:50%; border:1px solid var(--tone); background:repeating-radial-gradient(circle,#0000 0 27px,#19e6ff44 28px 29px); }
+  .door::after { content:""; position:absolute; inset:0; border-radius:50%; background:conic-gradient(#0000 75%,var(--tone)); opacity:.45; animation:spin 3s linear infinite; }
+  .bolt { width:26px; height:40px; margin:-20px 0 0 -13px; background:#0b2c36; border:1px solid var(--cyan); transform:rotate(var(--a)) translateY(-112px); transition:transform .3s cubic-bezier(.3,2,.5,1); }
+  .bolt.on { transform:rotate(var(--a)) translateY(-139px); background:var(--tone); box-shadow:0 0 16px var(--tone); }
+  .wheel { width:110px; height:110px; margin:-55px; border-radius:50%; border:6px double var(--tone); z-index:1; background:conic-gradient(#0000 0 20%,var(--tone) 0 25%,#0000 0 53%,var(--tone) 0 58%,#0000 0 86%,var(--tone) 0 91%,#0000 0); transition:transform .4s; }
+  #verdict { font-size:2.4rem; color:var(--tone); text-align:center; margin:1rem 0 0; text-shadow:0 0 14px var(--tone); }
+  .meter { display:flex; gap:4px; }
+  .meter i { flex:1; height:12px; background:#19e6ff1f; }
+  .meter i.on { background:var(--tone); box-shadow:0 0 10px var(--tone); }
+  input,select,button { font:inherit; color:var(--ink); background:#010609; border:1px solid var(--cyan); padding:.55rem .7rem; }
+  button { background:var(--cyan); color:#00131a; font-weight:700; cursor:pointer; }
+  button:hover { box-shadow:0 0 18px var(--cyan); }
+  :focus-visible { outline:3px solid var(--ok); outline-offset:2px; }
+  #pw { width:100%; font-size:1.2rem; margin-bottom:.6rem; color:var(--ok); }
+  ul { list-style:none; padding:0; }
+  li::before { content:"[ ] "; } li.on { color:var(--ok); } li.on::before { content:"[x] "; }
+  .forge { text-align:center; }
+  #tiles { display:flex; flex-wrap:wrap; justify-content:center; gap:.4rem; margin:1rem 0; font-size:1.4rem; }
+  #tiles b { border:1px solid var(--ok); color:var(--ok); padding:.2rem .7rem; text-shadow:0 0 8px var(--ok); animation:flip .5s both; }
+  #log { min-height:9rem; color:var(--ok); font-size:.85rem; overflow-wrap:anywhere; }
+  @keyframes flip { from { transform:rotateX(90deg); opacity:0; } }
+  @keyframes pulse { to { opacity:.25; } }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes glitch { 92% { transform:translateX(4px) skewX(-8deg); } 95% { transform:translateX(-3px); } 98% { transform:none; } }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+  .attack { grid-column:1/-1; }
+  .attack li { border-left:4px solid var(--line); padding:.4rem .8rem; margin:.4rem 0; color:var(--ink); }
+  .attack li::before { content:""; }
+  .attack li.safe { border-color:var(--ok); }
+  .attack li.hit { border-color:var(--bad); background:#ff2e6322; }
+  .attack li.unknown { border-color:var(--warn); }
+  body { padding:1rem; }
+  main { max-width:82rem; gap:1rem; align-items:stretch; grid-template-columns:22rem minmax(0,1fr) minmax(0,1fr);
+         grid-template-areas:"head head head" "stats stats stats" "core probe log" "core attack forge"; }
+  header { grid-area:head; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); }
+  h1 { font-size:2.4rem; } h2 { font-size:1.05rem; margin-top:0; }
+  #stats { grid-area:stats; display:grid; grid-template-columns:repeat(auto-fit,minmax(11rem,1fr)); gap:1rem; }
+  #stats p { margin:0; padding:.6rem 1rem; background:#04141ce6; border:1px solid var(--line); border-top:3px solid var(--tone); }
+  #stats b { display:block; font-size:1.6rem; color:var(--tone); }
+  .core { grid-area:core; } .probe { grid-area:probe; } .attack { grid-area:attack; } .forge { grid-area:forge; }
+  #log { grid-area:log; }
+  #log::before { content:"Activity log"; display:block; color:var(--cyan); font-weight:700; margin-bottom:.5rem; }
+  .forge { text-align:left; } #tiles { justify-content:flex-start; }
+  @media (max-width:68rem) { main { grid-template-columns:minmax(0,1fr); grid-template-areas:"head" "stats" "core" "probe" "attack" "forge" "log"; } }
+  @media (min-width:68.01rem) { main { grid-template-areas:"head head head" "stats stats stats" "core probe forge" "log attack attack"; } }
+  .core { display:flex; flex-direction:column; justify-content:center; }
+</style>
+</head>
+<body>
+<canvas id="rain" aria-hidden="true"></canvas>
+<main>
+  <header>
+    <h1>PassGuard</h1>
+    <p>Password threat console. Use sample passwords only. Nothing is saved.</p>
+  </header>
+
+  <section id="stats" aria-label="Current status">
+    <p>Strength<b id="st-rating">Waiting</b></p>
+    <p>Score<b id="st-score">0/7</b></p>
+    <p>Entropy<b id="st-bits">0 bits</b></p>
+    <p>Breach status<b id="st-breach">Not checked</b></p>
+  </section>
+
+  <div class="core">
+    <h2>Vault</h2>
+    <div class="vault" aria-hidden="true">
+      <div class="door"></div>
+      <div class="bolt" style="--a:0deg"></div><div class="bolt" style="--a:72deg"></div>
+      <div class="bolt" style="--a:144deg"></div><div class="bolt" style="--a:216deg"></div>
+      <div class="bolt" style="--a:288deg"></div>
+      <div class="wheel" id="wheel"></div>
+    </div>
+    <p id="verdict" aria-live="polite">Awaiting input</p>
+    <div class="meter" id="meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="probe">
+    <h2>Password probe</h2>
+    <input type="password" id="pw" maxlength="128" autocomplete="off" placeholder="Sample password" aria-label="Sample password">
+    <button id="check">Check breaches</button>
+    <ul id="locks"><li>12+ characters</li><li>Lowercase</li><li>Uppercase</li><li>Digit</li><li>Symbol</li></ul>
+    <div id="result" aria-live="polite"></div>
+  </div>
+
+  <div class="attack">
+    <h2>Attacker’s view</h2>
+    <p>How would your sample password above fall? This only explains it. Nothing is attacked.</p>
+    <button id="simulate">Show attack stages</button>
+    <ol id="stages" aria-live="polite"></ol>
+  </div>
+
+  <div class="forge">
+    <h2>Passphrase generator</h2>
+    <label>Words <input type="number" id="words" min="4" max="8" value="5"></label>
+    <label>Separator
+      <select id="sep">
+        <option value="-">hyphen</option><option value=".">dot</option>
+        <option value="_">underscore</option><option value=" ">space</option>
+      </select>
+    </label>
+    <button id="gen">Generate</button>
+    <div id="tiles" aria-live="polite"></div>
+    <p id="info"></p>
+    <button id="copy" hidden>Copy passphrase</button>
+  </div>
+
+  <div id="log" role="log">&gt; system ready</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const RULES = [p => [...p].length >= 12, p => /\p{Ll}/u.test(p), p => /\p{Lu}/u.test(p),
+               p => /\p{Nd}/u.test(p), p => /[^\p{L}\p{N}]/u.test(p)];
+let latest = 0, timer, turns = 0, phrase = "";
+
+async function post(url, body) {
+  let res;
+  try {
+    res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new Error("Can't reach PassGuard. Check that app.py is still running.");
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+function line(text) {
+  const p = document.createElement("p");
+  p.textContent = text;
+  $("result").appendChild(p);
+}
+
+function breachText(n) {
+  return n === null ? "Breach check unavailable. Check your connection."
+    : n ? `Found ${n.toLocaleString()} times in known breaches`
+    : "Not found in known breaches";
+}
+
+function duration(bits) {
+  let s = 2 ** Math.min(bits - 1, 1000) / 1e10;
+  if (s >= 31536e9) return "over a million years";
+  for (const [name, size] of [["years", 31536000], ["days", 86400], ["hours", 3600], ["minutes", 60], ["seconds", 1]])
+    if (s >= size) return `about ${Math.floor(s / size).toLocaleString()} ${name}`;
+  return "under a second";
+}
+
+function log(text) {
+  const row = document.createElement("div");
+  row.textContent = `> ${new Date().toLocaleTimeString()}  ${text}`;
+  $("log").append(row);
+  while ($("log").children.length > 10) $("log").firstElementChild.remove();
+}
+
+// Shows only the 5-character prefix, never the password or the full hash.
+async function audit(password, breaches) {
+  try {
+    const hash = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(password));
+    const hex = [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    log(`SHA-1 prefix for lookup: ${hex.slice(0, 5)} (other 35 characters stay local)`);
+  } catch { log("breach lookup requested"); }
+  log(breaches === null ? "lookup failed: offline" : breaches ? "ALERT: password found in breaches" : "no breach match");
+}
+
+function paint(r) {
+  $("st-rating").textContent = r ? r.rating : "Waiting";
+  $("st-score").textContent = `${r ? r.score : 0}/7`;
+  $("st-bits").textContent = `${r ? r.bits : 0} bits`;
+  $("st-breach").textContent = !r || !("breaches" in r) ? "Not checked"
+    : r.breaches === null ? "Offline" : r.breaches ? "Found" : "No match";
+  document.body.dataset.rating = r ? r.rating : "";
+  document.body.classList.toggle("alarm", !!(r && r.breaches));
+  $("verdict").textContent = !r ? "Awaiting input" : r.breaches ? "Breached!" : r.rating;
+  [...$("meter").children].forEach((seg, i) => seg.classList.toggle("on", !!r && i < r.score));
+}
+
+async function assess(url) {
+  const id = ++latest, password = $("pw").value;
+  if (!password) { paint(null); $("result").replaceChildren(); return; }
+  try {
+    const r = await post(url, { password });
+    if (id !== latest) return;
+    paint(r);
+    if (url === "/check") audit(password, r.breaches);
+    $("result").replaceChildren();
+    line(`Score ${r.score}/7, about ${r.bits} bits of entropy`);
+    if ("breaches" in r) line(breachText(r.breaches));
+    const predictable = r.breaches || r.rating === "Weak" || r.tips.some(t => t.startsWith("Avoid"));
+    line(predictable ? "An attacker could guess this far faster than brute force."
+      : `Brute force at 10 billion guesses a second: ${duration(r.bits)}`);
+    r.tips.forEach(line);
+  } catch (e) {
+    if (id === latest) $("result").textContent = e.message;
+  }
+}
+
+$("pw").addEventListener("input", () => {
+  const p = $("pw").value;
+  latest++;
+  turns += 1;
+  $("wheel").style.transform = `rotate(${turns * 40}deg)`;
+  RULES.forEach((rule, i) => {
+    const on = rule(p);
+    $("locks").children[i].classList.toggle("on", on);
+    document.querySelectorAll(".bolt")[i].classList.toggle("on", on);
+  });
+  document.body.classList.remove("alarm");
+  clearTimeout(timer);
+  timer = setTimeout(() => assess("/strength"), 200);
+});
+$("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("check").click(); });
+$("check").addEventListener("click", () => { clearTimeout(timer); assess("/check"); });
+
+$("gen").addEventListener("click", async () => {
+  const sep = $("sep").value;
+  try {
+    const r = await post("/generate", { words: $("words").value, separator: sep });
+    phrase = r.passphrase;
+    log(`passphrase generated, ${r.bits} bits`);
+    $("tiles").replaceChildren();
+    phrase.split(sep).forEach((word, i) => {
+      if (i) $("tiles").append(sep);
+      const tile = document.createElement("b");
+      tile.textContent = word;
+      tile.style.animationDelay = `${i * 0.12}s`;
+      $("tiles").append(tile);
+    });
+    $("info").textContent = `${r.rating}, ${r.bits} bits. ${breachText(r.breaches)}`;
+    $("copy").hidden = false;
+    $("copy").textContent = "Copy passphrase";
+  } catch (e) {
+    $("tiles").replaceChildren();
+    $("info").textContent = e.message;
+    $("copy").hidden = true;
+  }
+});
+
+$("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(phrase);
+    $("copy").textContent = "Copied";
+  } catch {
+    $("copy").textContent = "Copy failed, select the words instead";
+  }
+});
+
+// Falling code background (decoration only)
+const cv = $("rain"), cx = cv.getContext("2d");
+let drops = [];
+function size() { cv.width = innerWidth; cv.height = innerHeight; drops = Array(Math.ceil(innerWidth / 16)).fill(0); }
+size();
+addEventListener("resize", size);
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => {
+  cx.fillStyle = "#020a1022"; cx.fillRect(0, 0, cv.width, cv.height);
+  cx.fillStyle = getComputedStyle(document.body).getPropertyValue("--tone"); cx.font = "15px monospace";
+  drops.forEach((y, i) => {
+    cx.fillText("01#$%&<>"[Math.floor(Math.random() * 8)], i * 16, y);
+    drops[i] = y > cv.height && Math.random() > .97 ? 0 : y + 16;
+  });
+}, 60);
+
+// Attacker's view: explains the check results one stage at a time
+let run = 0;
+$("pw").addEventListener("input", () => { run++; $("stages").replaceChildren(); });
+$("simulate").addEventListener("click", async () => {
+  const id = ++run, password = $("pw").value;
+  $("stages").replaceChildren();
+  if (!password) { $("stages").textContent = "Type a sample password above first."; return; }
+  let r;
+  try { r = await post("/check", { password }); }
+  catch (e) { $("stages").textContent = e.message; return; }
+  const common = r.tips.some(t => t.includes("very common"));
+  const pattern = r.tips.some(t => t.startsWith("Avoid"));
+  const stages = [
+    ["Common password list", common ? "hit" : "safe", common ? "Caught" : "Not on our small list"],
+    ["Breach lists", r.breaches === null ? "unknown" : r.breaches ? "hit" : "safe",
+      r.breaches === null ? "Not tested, offline" : r.breaches ? "Caught" : "No match found"],
+    ["Words, years and sequences", pattern ? "hit" : "safe", pattern ? "Predictable pattern found" : "No pattern detected"],
+    ["Brute force", "unknown", common || r.breaches ? "Not needed, it would be guessed earlier"
+      : `${duration(r.bits)} at most, at 10 billion guesses a second`]
+  ];
+  for (const [name, state, text] of stages) {
+    await new Promise(done => setTimeout(done, 700));
+    if (id !== run) return;
+    const li = document.createElement("li");
+    li.className = state;
+    li.textContent = `${name}: ${text}`;
+    $("stages").append(li);
+  }
+  log("attacker's view complete");
+});
+</script>
+</body>
+</html>

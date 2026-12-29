@@ -1,57 +1,91 @@
 # PassGuard
 
-A command-line password strength checker written in Python.
+**A password security dashboard that shows how strong a password is, whether it has appeared in data breaches, and how it could be guessed.**
+
+![tests](https://github.com/Surajrout29/passguard)
+
+## Features
+- **Strength check:** score out of 7, Weak / Medium / Strong rating and tips
+- **Entropy estimate:** shown in bits, with a rough brute-force time
+- **Pattern detection:** common words, years, keyboard sequences and repeats
+- **Breach check:** uses Have I Been Pwned with k-anonymity
+- **Attacker's view:** explains which stage would catch a password
+- **Passphrase generator:** 4 to 8 words, choice of separator, copy button
+- **Dashboard:** live vault animation, status cards and activity log
+- **Command-line version** and automated tests
+
+## Built with
+Python, Flask, Requests, pytest, HTML, CSS and JavaScript.
+
+## Getting started
+You need Python 3 and Git.
+
+```bash
+git clone https://github.com/Surajrout29/passguard.git
+cd passguard
+python -m venv .venv
+.venv\Scripts\activate         # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Usage
+```bash
+python app.py                  # dashboard at http://127.0.0.1:5000
+python passguard.py            # command-line checker
+python -m pytest -v            # tests (no internet needed)
+```
+
+Open the dashboard through `python app.py`. Opening `index.html` directly will not work.
+
+## How it works
+**Rating.** Points are given for length (up to 3) and for lowercase, uppercase,
+digits and symbols. Predictable patterns lower the rating.
+
+**Breach check.** The password is never sent to the breach service.
+
+```
+password -> SHA-1 (local) -> 5-char prefix -----> Pwned Passwords API
+                             rest of hash             |
+                             stays local  <-- matching suffixes and counts
+```
+
+**Passphrases.** Words are chosen with Python's `secrets` module from a list of
+7,776 words, giving about 12.9 bits per word (64.6 bits for five words). The
+password checker counts individual characters, so it gives a much higher figure
+for the same passphrase. The word-based figure is the realistic one.
+
+## Project structure
+| File | Purpose |
+|---|---|
+| `app.py` | Local web server |
+| `index.html` | Dashboard interface |
+| `passguard.py` | Strength rules, entropy, breach check, command line |
+| `generator.py` | Passphrase generator |
+| `common.txt` | Small common password list |
+| `wordlist.txt` | Words for passphrases |
+| `test_*.py` | Automated tests |
+
+## Privacy and limitations
+- The app listens only on your own computer (`127.0.0.1`).
+- Passwords are not written to logs or files.
+- The activity log shows the 5-character hash prefix on screen.
+- Copied passphrases stay on your clipboard until you replace them.
+- The common password list is small and the time estimates are rough.
+- It uses Flask's development server and is not meant to be put online.
+
+## What I learned
+- A long password can still be weak if it is predictable.
+- k-anonymity lets you query a service without revealing what you are looking for.
+- Mocking network calls makes tests fast and reliable.
 
 ## Legal and ethical note
 Scanning or attacking systems you do not own, or do not have written permission
 to test, is illegal. This project runs only on your own machine and does not
-attack or scan any system. The breach check only queries the public
-Pwned Passwords API.
+attack or scan any system.
 
-## Run it
-```bash
-python -m venv .venv
-.venv\Scripts\activate         # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-python passguard.py
-```
+## Credits
+Breach data: [Have I Been Pwned](https://haveibeenpwned.com).
+Word list: [EFF long wordlist](https://www.eff.org/dice), CC BY.
 
-## Run the tests
-```bash
-pytest -v
-```
-
-## How it works
-- **Score (out of 7):** length (up to 3) plus lowercase, uppercase, digit and symbol.
-- **Patterns:** common words, years, sequences and repeats each cost 1 point.
-  One pattern caps the rating at Medium; two or more make it Weak.
-- **Entropy:** `length * log2(pool_size)`. It assumes random characters, so it
-  overestimates the strength of predictable passwords.
-
-## Breach check and k-anonymity
-The breach check never sends your password or its full hash.
-
-```
-password
-   | SHA-1 (on your computer)
-   v
-5BAA6 | 1E4C9B93F3F0682250B6CF8331B7EE68FD8
-prefix          suffix (stays on your computer)
-   |
-   v   send prefix only
-Pwned Passwords API
-   |
-   v   returns many suffixes that share that prefix, with counts
-Your computer looks for its own suffix in the list
-```
-
-The service cannot tell which password in that group you were checking.
-Responses are cached in memory only, and requests ask for padded replies.
-Data: [Have I Been Pwned](https://haveibeenpwned.com).
-
-## Privacy
-The password is read with `getpass`, and is never printed or saved.
-
-## Limitations
-This is a learning tool. The word list is very small, and a high score does not
-guarantee safety.
+## Author
+Suraj Rout ([@Surajrout29](https://github.com/Surajrout29)), built during the SkillMe cybersecurity internship.
